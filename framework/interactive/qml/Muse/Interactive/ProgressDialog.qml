@@ -52,6 +52,27 @@ StyledDialogView {
         model.load(root.progress)
     }
 
+    NavigationPanel {
+        id: navPanel
+        name: "ProgressDialogPanel"
+        section: root.navigationSection
+        direction: NavigationPanel.Vertical
+        order: 1
+        accessible.name: root.title
+
+        onNavigationEvent: function(event) {
+            if (event.type === NavigationEvent.Escape) {
+                model.cancel()
+                root.reject()
+                event.accepted = true
+            }
+        }
+    }
+
+    onNavigationActivateRequested: {
+        cancelButton.navigation.requestActive()
+    }
+
     ColumnLayout {
         id: content
 
@@ -82,6 +103,7 @@ StyledDialogView {
         }
 
         ProgressBar {
+            id: progressBar
             Layout.fillWidth: true
             Layout.preferredHeight: 30
 
@@ -90,12 +112,20 @@ StyledDialogView {
             to: model.to
 
             progressStatus: model.to != 0 ? Math.round(model.value * 100 / model.to) + "%" : "0%"
+
+            navigation.panel: navPanel
+            navigation.row: 0
+            navigation.accessible.name: Boolean(model.statusMessage) ? model.statusMessage + ", " + progressBar.progressStatus : progressBar.progressStatus
         }
 
         FlatButton {
+            id: cancelButton
             Layout.alignment: Qt.AlignRight
 
             text: qsTrc("global", "Cancel")
+
+            navigation.panel: navPanel
+            navigation.row: 1
 
             onClicked: {
                 model.cancel()
