@@ -161,6 +161,13 @@ void AccessibilityController::init()
         });
 
         dispatcher->postDispatch().onReceive(this, [this, postDispatch](rcommand::Command command) {
+            if (command.path().starts_with("navigation/")
+                || (commandsRegister() && commandsRegister()->commandModuleName(command) == "navigation")) {
+                return;
+            }
+            if (!commandsRegister()) {
+                return;
+            }
             const auto& info = commandsRegister()->commandInfo(command);
             postDispatch(info.title.qTranslatedWithoutMnemonic());
         });
@@ -173,6 +180,9 @@ void AccessibilityController::init()
         });
 
         dispatcher->postDispatch().onReceive(this, [this, postDispatch](actions::ActionCode actionCode) {
+            if (actionCode.starts_with("command://navigation/")) {
+                return;
+            }
             const ui::UiAction action = actionsRegister()->action(actionCode);
             postDispatch(action.title.qTranslatedWithoutMnemonic());
         });
@@ -428,15 +438,16 @@ void AccessibilityController::propertyChanged(IAccessible* item, IAccessible::Pr
     }
     case IAccessible::Property::TextInsert: {
         IAccessible::TextRange range(value.toQVariant().toMap());
-        QAccessibleTextInsertEvent ev(it.object, range.startPosition,
-                                      it.item->accessibleText(range.startPosition, range.endPosition));
+        const QString insertedText = range.text.isEmpty()
+                                     ? it.item->accessibleText(range.startPosition, range.endPosition)
+                                     : range.text;
+        QAccessibleTextInsertEvent ev(it.object, range.startPosition, insertedText);
         sendEvent(&ev);
         return;
     }
     case IAccessible::Property::TextRemove: {
         IAccessible::TextRange range(value.toQVariant().toMap());
-        QAccessibleTextRemoveEvent ev(it.object, range.startPosition,
-                                      it.item->accessibleText(range.startPosition, range.endPosition));
+        QAccessibleTextRemoveEvent ev(it.object, range.startPosition, range.text);
         sendEvent(&ev);
         return;
     }
@@ -494,6 +505,9 @@ void AccessibilityController::stateChanged(IAccessible* aitem, State state, bool
     case State::Checked: {
         changedState.checked = true;
     } break;
+    case State::Checkable: {
+        changedState.checkable = true;
+    } break;
     default: {
         LOGE() << "not handled state: " << int(state);
         return;
@@ -509,10 +523,10 @@ void AccessibilityController::stateChanged(IAccessible* aitem, State state, bool
         if (arg) {
             cancelPreviousReading();
             savePanelAccessibleName(m_lastFocused, item.item);
+            m_lastFocused = item.item;
 
             QAccessibleEvent ev2(item.object, QAccessible::Focus);
             sendEvent(&ev2);
-            m_lastFocused = item.item;
         }
     }
 }
@@ -541,9 +555,9 @@ void AccessibilityController::cancelPreviousReading()
 
 #ifdef Q_OS_LINUX
     //! HACK: it needs for canceling reading the name of previous control on accessibility
-    QKeyEvent* keyEvent = new QKeyEvent(QEvent::KeyPress, Qt::Key_Cancel, Qt::KeyboardModifier::NoModifier, 0, 1, 0);
-    QCoreApplicationPrivate::setEventSpontaneous(keyEvent, true);
-    application()->notify(mainWindow()->qWindow(), keyEvent);
+    QKeyEvent keyEvent(QEvent::KeyPress, Qt::Key_Cancel, Qt::KeyboardModifier::NoModifier, 0, 1, 0);
+    QCoreApplicationPrivate::setEventSpontaneous(&keyEvent, true);
+    application()->notify(mainWindow()->qWindow(), &keyEvent);
 #endif
 }
 

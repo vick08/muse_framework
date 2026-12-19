@@ -79,7 +79,8 @@ public:
         Active,
         Focused,
         Selected,
-        Checked
+        Checked,
+        Checkable
     };
 
     enum class Property {
@@ -113,7 +114,7 @@ public:
         {
             startPosition = map.value("startPosition").toInt();
             endPosition = map.value("endPosition").toInt();
-            text = map.value("startPosition").toString();
+            text = map.value("text").toString();
         }
 
         QVariantMap toMap() const
