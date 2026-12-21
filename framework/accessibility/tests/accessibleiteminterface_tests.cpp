@@ -27,10 +27,13 @@
 
 #include <QAccessible>
 #include <QCoreApplication>
+#include <QQuickView>
 #include <QWindow>
 
 #include "async/processevents.h"
+#include "global/defer.h"
 
+#include "accessibility/accessibilitymodule.h"
 #include "accessibility/iaccessible.h"
 #include "accessibility/internal/accessibilitycontroller.h"
 #include "accessibility/internal/accessibleapprootobject.h"
@@ -451,4 +454,94 @@ TEST(AccessibleAppRootObjectTests, DestructorRemovesActivationObserver)
     QAccessible::setActive(true);
     QAccessible::setActive(false);
     SUCCEED();
+}
+
+namespace {
+class CompetingWindowInterface : public QAccessibleInterface
+{
+public:
+    explicit CompetingWindowInterface(QObject* object)
+        : m_object(object) {}
+
+    bool isValid() const override { return m_object != nullptr; }
+    QObject* object() const override { return m_object; }
+    QWindow* window() const override { return qobject_cast<QWindow*>(m_object); }
+    QRect rect() const override { return QRect(); }
+    QAccessibleInterface* focusChild() const override { return nullptr; }
+    QAccessibleInterface* childAt(int, int) const override { return nullptr; }
+    QAccessibleInterface* parent() const override { return nullptr; }
+    QAccessibleInterface* child(int) const override { return nullptr; }
+    int childCount() const override { return 0; }
+    int indexOfChild(const QAccessibleInterface*) const override { return -1; }
+    QAccessible::State state() const override { return QAccessible::State(); }
+    QAccessible::Role role() const override { return QAccessible::Window; }
+    QString text(QAccessible::Text) const override { return QString(); }
+    void setText(QAccessible::Text, const QString&) override {}
+
+private:
+    QObject* m_object = nullptr;
+};
+
+QAccessibleInterface* competingQuickViewFactory(const QString& classname, QObject* object)
+{
+    if (classname == QLatin1String("QQuickView")) {
+        return new CompetingWindowInterface(object);
+    }
+    return nullptr;
+}
+}
+
+TEST(AccessibleWindowInterfaceTests, AccessibleFactory_MatchesQQuickWindowSubclassOverCompetingFactory)
+{
+    QQuickView view;
+    ASSERT_TRUE(view.inherits("QQuickWindow"));
+
+    QAccessible::installFactory(competingQuickViewFactory);
+    DEFER {
+        QAccessible::removeFactory(competingQuickViewFactory);
+    };
+
+    AccessibilityModule::installAccessibleFactory();
+
+    QAccessibleInterface* iface = QAccessible::queryAccessibleInterface(&view);
+    DEFER {
+        if (iface) {
+            QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
+        }
+    };
+
+    ASSERT_NE(iface, nullptr);
+    EXPECT_NE(dynamic_cast<AccessibleWindowInterface*>(iface), nullptr);
+}
+
+TEST_F(AccessibleItemInterfaceTests, PropertyChanged_ParentReconcilesRootChildren)
+{
+    initControllerTree();
+
+    StubAccessibleItem panel;
+    panel.m_parent = m_controller.get();
+    panel.m_role = IAccessible::Role::Panel;
+    panel.m_states[IAccessible::State::Enabled] = true;
+
+    StubAccessibleItem btn;
+    btn.m_parent = m_controller.get();
+    btn.m_role = IAccessible::Role::Button;
+    btn.m_states[IAccessible::State::Enabled] = true;
+
+    m_controller->reg(&panel);
+    m_controller->reg(&btn);
+    ASSERT_EQ(m_controller->childCount(m_controller.get()), 2);
+
+    btn.m_parent = &panel;
+    panel.m_children = { &btn };
+    btn.m_propertyChanged.send(IAccessible::Property::Parent, Val());
+    ASSERT_EQ(m_controller->childCount(m_controller.get()), 1);
+
+    panel.m_children.clear();
+    btn.m_parent = m_controller.get();
+    btn.m_propertyChanged.send(IAccessible::Property::Parent, Val());
+    EXPECT_EQ(m_controller->childCount(m_controller.get()), 2);
+
+    m_controller->unreg(&btn);
+    m_controller->unreg(&panel);
 }

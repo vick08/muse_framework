@@ -118,3 +118,24 @@ TEST(Ui_QmlAccessibleTests, AccessibleTextAtOffset_UsesOffsetAndBoundaryNotSelec
     EXPECT_EQ(item.accessibleTextAtOffset(14, AccessibleItem::LineBoundary, &start, &end), QStringLiteral("second line"));
     EXPECT_EQ(item.accessibleTextAtOffset(0, AccessibleItem::NoBoundary, &start, &end), QStringLiteral("hello world\nsecond line"));
 }
+
+TEST(Ui_QmlAccessibleTests, SetAccessibleParent_EmitsParentChangedWhenSetAndCleared)
+{
+    AccessibleItem parent(s_ctx);
+    AccessibleItem child(s_ctx);
+
+    int parentChangedCount = 0;
+    kors::async::Asyncable receiver;
+    auto ch = child.accessiblePropertyChanged();
+    ch.onReceive(&receiver, [&parentChangedCount](muse::accessibility::IAccessible::Property prop, const muse::Val&) {
+        if (prop == muse::accessibility::IAccessible::Property::Parent) {
+            ++parentChangedCount;
+        }
+    });
+
+    child.setAccessibleParent(&parent);
+    EXPECT_EQ(parentChangedCount, 1);
+
+    child.setAccessibleParent(nullptr);
+    EXPECT_EQ(parentChangedCount, 2);
+}

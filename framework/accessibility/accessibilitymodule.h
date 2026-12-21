@@ -40,6 +40,8 @@ public:
 
     void onInit(const IApplication::RunMode& mode) override;
 
+    static void installAccessibleFactory();
+
     modularity::IContextSetup* newContext(const muse::modularity::ContextPtr& ctx) const override;
 };
 
