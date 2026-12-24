@@ -70,7 +70,7 @@ StyledDialogView {
     }
 
     onNavigationActivateRequested: {
-        cancelButton.navigation.requestActive()
+        progressBar.navigation.requestActive()
     }
 
     ColumnLayout {
@@ -115,7 +115,10 @@ StyledDialogView {
 
             navigation.panel: navPanel
             navigation.row: 0
-            navigation.accessible.name: Boolean(model.statusMessage) ? model.statusMessage + ", " + progressBar.progressStatus : progressBar.progressStatus
+            navigation.column: 0
+            navigation.accessible.name: Boolean(model.statusMessage)
+                                        ? model.statusMessage
+                                        : (Boolean(root.title) ? root.title : qsTrc("ui", "Progress"))
         }
 
         FlatButton {
@@ -126,6 +129,7 @@ StyledDialogView {
 
             navigation.panel: navPanel
             navigation.row: 1
+            navigation.column: 0
 
             onClicked: {
                 model.cancel()
