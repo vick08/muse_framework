@@ -43,6 +43,11 @@ public:
     virtual void registerWindow(QWindow* window, AccessibleObject* windowRoot) = 0;
     virtual void unregisterWindow(QWindow* window) = 0;
 
+    virtual void registerEmbeddedWindow(QWindow* window, AccessibleObject* rootObject, QObject* parentContainer) = 0;
+    virtual void unregisterEmbeddedWindow(QWindow* window) = 0;
+    virtual AccessibleObject* embeddedWindowRoot(QWindow* window) const = 0;
+    virtual QObject* embeddedWindowParent(QWindow* window) const = 0;
+
     virtual int windowCount() const = 0;
     virtual QWindow* windowAt(int index) const = 0;
     virtual AccessibleObject* windowRoot(QWindow* window) const = 0;

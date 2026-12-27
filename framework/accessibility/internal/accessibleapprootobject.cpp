@@ -117,6 +117,81 @@ void AccessibleAppRootObject::unregisterWindow(QWindow* window)
     }
 }
 
+void AccessibleAppRootObject::registerEmbeddedWindow(QWindow* window, AccessibleObject* rootObject, QObject* parentContainer)
+{
+    if (!window || !rootObject) {
+        return;
+    }
+
+    for (int i = m_embeddedWindows.size() - 1; i >= 0; --i) {
+        if (!m_embeddedWindows[i].window || !m_embeddedWindows[i].rootObject) {
+            m_embeddedWindows.removeAt(i);
+        }
+    }
+
+    for (EmbeddedWindowEntry& entry : m_embeddedWindows) {
+        if (entry.window == window) {
+            entry.rootObject = rootObject;
+            entry.parentContainer = parentContainer;
+            return;
+        }
+    }
+
+    m_embeddedWindows.append({ window, rootObject, parentContainer });
+}
+
+void AccessibleAppRootObject::unregisterEmbeddedWindow(QWindow* window)
+{
+    bool foundAlive = false;
+    for (int i = m_embeddedWindows.size() - 1; i >= 0; --i) {
+        const bool isDead = !m_embeddedWindows[i].window;
+        const bool isMatch = window && m_embeddedWindows[i].window == window;
+        if (isMatch) {
+            foundAlive = true;
+        }
+        if (isDead || isMatch) {
+            m_embeddedWindows.removeAt(i);
+        }
+    }
+
+    if (foundAlive && window) {
+        QAccessibleInterface* iface = QAccessible::queryAccessibleInterface(window);
+        if (iface) {
+            QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
+        }
+    }
+}
+
+AccessibleObject* AccessibleAppRootObject::embeddedWindowRoot(QWindow* window) const
+{
+    if (!window) {
+        return nullptr;
+    }
+
+    for (const EmbeddedWindowEntry& entry : m_embeddedWindows) {
+        if (entry.window == window && entry.rootObject) {
+            return entry.rootObject.data();
+        }
+    }
+
+    return nullptr;
+}
+
+QObject* AccessibleAppRootObject::embeddedWindowParent(QWindow* window) const
+{
+    if (!window) {
+        return nullptr;
+    }
+
+    for (const EmbeddedWindowEntry& entry : m_embeddedWindows) {
+        if (entry.window == window && entry.rootObject) {
+            return entry.parentContainer.data();
+        }
+    }
+
+    return nullptr;
+}
+
 int AccessibleAppRootObject::windowCount() const
 {
     return m_windows.size();

@@ -23,6 +23,7 @@
 
 #include <QObject>
 #include <QList>
+#include <QPointer>
 #include <QWindow>
 
 #include "../iaccessibleapprootobject.h"
@@ -47,6 +48,11 @@ public:
     void registerWindow(QWindow* window, AccessibleObject* windowRoot) override;
     void unregisterWindow(QWindow* window) override;
 
+    void registerEmbeddedWindow(QWindow* window, AccessibleObject* rootObject, QObject* parentContainer) override;
+    void unregisterEmbeddedWindow(QWindow* window) override;
+    AccessibleObject* embeddedWindowRoot(QWindow* window) const override;
+    QObject* embeddedWindowParent(QWindow* window) const override;
+
     int windowCount() const override;
     QWindow* windowAt(int index) const override;
     AccessibleObject* windowRoot(QWindow* window) const override;
@@ -61,7 +67,14 @@ private:
         AccessibleObject* windowRoot = nullptr;
     };
 
+    struct EmbeddedWindowEntry {
+        QPointer<QWindow> window;
+        QPointer<AccessibleObject> rootObject;
+        QPointer<QObject> parentContainer;
+    };
+
     QList<WindowEntry> m_windows;
+    QList<EmbeddedWindowEntry> m_embeddedWindows;
     bool m_inited = false;
 };
 }

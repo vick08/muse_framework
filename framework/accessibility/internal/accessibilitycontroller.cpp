@@ -232,7 +232,7 @@ void AccessibilityController::reg(IAccessible* item)
 
     m_allItems.insert(item, it);
 
-    if (item->accessibleParent() == this) {
+    if (item->accessibleParent() == this && !m_embeddedRoots.contains(item)) {
         m_children.append(item);
     }
 
@@ -263,6 +263,18 @@ void AccessibilityController::unreg(IAccessible* aitem)
 {
     MYLOG() << aitem->accessibleName();
 
+    if (m_embeddedRoots.contains(aitem)) {
+        QList<QWindow*> windowsToUnreg;
+        for (auto it = m_embeddedWindowRoots.cbegin(); it != m_embeddedWindowRoots.cend(); ++it) {
+            if (it.value() == aitem) {
+                windowsToUnreg.append(it.key());
+            }
+        }
+        for (QWindow* win : windowsToUnreg) {
+            unregisterEmbeddedWindow(win);
+        }
+    }
+
     Item item = m_allItems.take(aitem);
     if (!item.isValid()) {
         return;
@@ -290,6 +302,58 @@ void AccessibilityController::unreg(IAccessible* aitem)
 bool AccessibilityController::isReg(IAccessible* item) const
 {
     return m_allItems.contains(item);
+}
+
+void AccessibilityController::registerEmbeddedWindow(QWindow* window, IAccessible* rootItem, QObject* parentContainer)
+{
+    if (!window || !rootItem || !appRootObject()) {
+        return;
+    }
+
+    if (!m_allItems.contains(rootItem)) {
+        reg(rootItem);
+    }
+
+    const Item& it = findItem(rootItem);
+    if (!it.isValid()) {
+        return;
+    }
+
+    m_children.removeOne(rootItem);
+    m_embeddedWindowRoots.insert(window, rootItem);
+    m_embeddedRoots.insert(rootItem);
+
+    appRootObject()->registerEmbeddedWindow(window, it.object, parentContainer);
+
+    QAccessibleInterface* cached = QAccessible::queryAccessibleInterface(window);
+    if (cached && !dynamic_cast<AccessibleWindowInterface*>(cached)) {
+        QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(cached));
+    }
+}
+
+void AccessibilityController::unregisterEmbeddedWindow(QWindow* window)
+{
+    if (!window) {
+        return;
+    }
+
+    if (m_embeddedWindowRoots.contains(window)) {
+        const IAccessible* rootItem = m_embeddedWindowRoots.take(window);
+        bool stillReferenced = false;
+        for (auto it = m_embeddedWindowRoots.cbegin(); it != m_embeddedWindowRoots.cend(); ++it) {
+            if (it.value() == rootItem) {
+                stillReferenced = true;
+                break;
+            }
+        }
+        if (!stillReferenced) {
+            m_embeddedRoots.remove(rootItem);
+        }
+    }
+
+    if (appRootObject()) {
+        appRootObject()->unregisterEmbeddedWindow(window);
+    }
 }
 
 // Force the screen reader to speak an arbitrary message that isn't covered
@@ -400,7 +464,7 @@ void AccessibilityController::propertyChanged(IAccessible* item, IAccessible::Pr
     case IAccessible::Property::Parent: {
         //! NOTE: An item that was registered before it was given a parent of its own is a child of
         //! the root; as soon as it has one it has to stop being one, or it stays in the tree twice
-        if (item->accessibleParent() == this) {
+        if (item->accessibleParent() == this && !m_embeddedRoots.contains(item)) {
             if (!m_children.contains(item)) {
                 m_children.append(item);
             }
@@ -905,6 +969,24 @@ QAccessibleInterface* AccessibilityController::focusedChild(const IAccessible* i
                 return subItem;
             }
         }
+    }
+
+    return nullptr;
+}
+
+QAccessibleInterface* AccessibilityController::focusedChildForWindow(QWindow* window) const
+{
+    if (!window || !m_lastFocused) {
+        return nullptr;
+    }
+
+    if (m_lastFocused->accessibleWindow() != window) {
+        return nullptr;
+    }
+
+    const Item& it = findItem(m_lastFocused);
+    if (it.isValid() && it.iface && !it.item->accessibleIgnored() && it.iface->state().focused) {
+        return it.iface;
     }
 
     return nullptr;

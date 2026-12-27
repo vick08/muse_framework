@@ -64,6 +64,7 @@ public:
     QString m_name;
     QString m_description;
     QString m_text;
+    QWindow* m_window = nullptr;
     std::vector<IAccessible*> m_children;
     std::unordered_map<IAccessible::State, bool> m_states;
     async::Channel<IAccessible::Property, Val> m_propertyChanged;
@@ -72,7 +73,7 @@ public:
     const IAccessible* accessibleParent() const override { return m_parent; }
     size_t accessibleChildCount() const override { return m_children.size(); }
     IAccessible* accessibleChild(size_t i) const override { return i < m_children.size() ? m_children[i] : nullptr; }
-    QWindow* accessibleWindow() const override { return nullptr; }
+    QWindow* accessibleWindow() const override { return m_window; }
     muse::modularity::ContextPtr iocContext() const override { return muse::modularity::globalCtx(); }
 
     IAccessible::Role accessibleRole() const override { return m_role; }
@@ -544,4 +545,128 @@ TEST_F(AccessibleItemInterfaceTests, PropertyChanged_ParentReconcilesRootChildre
 
     m_controller->unreg(&btn);
     m_controller->unreg(&panel);
+}
+
+TEST_F(AccessibleItemInterfaceTests, EmbeddedWindow_ExposesPanelWithSymmetricParentAndNoMainWindowDuplication)
+{
+    auto realAppRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    ASSERT_NE(realAppRoot, nullptr);
+    m_controller->appRootObject.set(realAppRoot);
+
+    const bool wasActive = QAccessible::isActive();
+    QAccessible::setActive(true);
+    DEFER {
+        QAccessible::setActive(wasActive);
+    };
+
+    initControllerTree();
+    AccessibilityModule::installAccessibleFactory();
+
+    QQuickView embeddedView;
+    QObject container;
+
+    StubAccessibleItem panel;
+    panel.m_parent = m_controller.get();
+    panel.m_window = &embeddedView;
+    panel.m_role = IAccessible::Role::Panel;
+    panel.m_name = QStringLiteral("Measure numbers");
+    panel.m_states[IAccessible::State::Enabled] = true;
+
+    StubAccessibleItem btn;
+    btn.m_parent = &panel;
+    btn.m_window = &embeddedView;
+    btn.m_role = IAccessible::Role::Button;
+    btn.m_name = QStringLiteral("Show measure numbers");
+    btn.m_states[IAccessible::State::Enabled] = true;
+    panel.m_children = { &btn };
+
+    m_controller->registerEmbeddedWindow(&embeddedView, &panel, &container);
+    DEFER {
+        m_controller->unregisterEmbeddedWindow(&embeddedView);
+        m_controller->unreg(&btn);
+        m_controller->unreg(&panel);
+    };
+
+    EXPECT_EQ(m_controller->childCount(m_controller.get()), 0);
+
+    QAccessibleInterface* winIface = QAccessible::queryAccessibleInterface(&embeddedView);
+    ASSERT_NE(winIface, nullptr);
+    ASSERT_NE(dynamic_cast<AccessibleWindowInterface*>(winIface), nullptr);
+    EXPECT_EQ(winIface->role(), QAccessible::Grouping);
+    ASSERT_EQ(winIface->childCount(), 1);
+
+    QAccessibleInterface* panelIface = winIface->child(0);
+    ASSERT_NE(panelIface, nullptr);
+    EXPECT_EQ(winIface->indexOfChild(panelIface), 0);
+    EXPECT_EQ(panelIface->parent(), winIface);
+
+    ASSERT_EQ(panelIface->childCount(), 1);
+    QAccessibleInterface* btnIface = panelIface->child(0);
+    ASSERT_NE(btnIface, nullptr);
+
+    btn.m_states[IAccessible::State::Focused] = true;
+    btn.m_stateChanged.send(IAccessible::State::Focused, true);
+    EXPECT_EQ(winIface->focusChild(), btnIface);
+
+    m_controller->unregisterEmbeddedWindow(&embeddedView);
+    QAccessibleInterface* winIfaceAfter = QAccessible::queryAccessibleInterface(&embeddedView);
+    ASSERT_NE(winIfaceAfter, nullptr);
+    EXPECT_EQ(winIfaceAfter->childCount(), 0);
+}
+
+TEST_F(AccessibleItemInterfaceTests, EmbeddedWindow_FocusChildFallsBackToPopupWithSameAccessibleWindow)
+{
+    auto realAppRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    ASSERT_NE(realAppRoot, nullptr);
+    m_controller->appRootObject.set(realAppRoot);
+
+    const bool wasActive = QAccessible::isActive();
+    QAccessible::setActive(true);
+    DEFER {
+        QAccessible::setActive(wasActive);
+    };
+
+    initControllerTree();
+    AccessibilityModule::installAccessibleFactory();
+
+    QQuickView embeddedView;
+    QObject container;
+
+    StubAccessibleItem panel;
+    panel.m_parent = m_controller.get();
+    panel.m_window = &embeddedView;
+    panel.m_role = IAccessible::Role::Panel;
+    panel.m_states[IAccessible::State::Enabled] = true;
+
+    StubAccessibleItem popupPanel;
+    popupPanel.m_parent = m_controller.get();
+    popupPanel.m_window = &embeddedView;
+    popupPanel.m_role = IAccessible::Role::Panel;
+    popupPanel.m_states[IAccessible::State::Enabled] = true;
+
+    StubAccessibleItem popupItem;
+    popupItem.m_parent = &popupPanel;
+    popupItem.m_window = &embeddedView;
+    popupItem.m_role = IAccessible::Role::ListItem;
+    popupItem.m_name = QStringLiteral("Above staff");
+    popupItem.m_states[IAccessible::State::Enabled] = true;
+    popupPanel.m_children = { &popupItem };
+
+    m_controller->registerEmbeddedWindow(&embeddedView, &panel, &container);
+    m_controller->reg(&popupPanel);
+    DEFER {
+        m_controller->unregisterEmbeddedWindow(&embeddedView);
+        m_controller->unreg(&popupItem);
+        m_controller->unreg(&popupPanel);
+        m_controller->unreg(&panel);
+    };
+
+    popupItem.m_states[IAccessible::State::Focused] = true;
+    popupItem.m_stateChanged.send(IAccessible::State::Focused, true);
+
+    QAccessibleInterface* winIface = QAccessible::queryAccessibleInterface(&embeddedView);
+    ASSERT_NE(winIface, nullptr);
+    QAccessibleInterface* focused = winIface->focusChild();
+    ASSERT_NE(focused, nullptr);
+    EXPECT_EQ(focused->text(QAccessible::Name), QStringLiteral("Above staff"));
 }

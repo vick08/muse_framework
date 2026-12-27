@@ -31,6 +31,10 @@ public:
     QObject* asQObject() override { return nullptr; }
     void registerWindow(QWindow*, AccessibleObject*) override {}
     void unregisterWindow(QWindow*) override {}
+    void registerEmbeddedWindow(QWindow*, AccessibleObject*, QObject*) override {}
+    void unregisterEmbeddedWindow(QWindow*) override {}
+    AccessibleObject* embeddedWindowRoot(QWindow*) const override { return nullptr; }
+    QObject* embeddedWindowParent(QWindow*) const override { return nullptr; }
     int windowCount() const override { return 0; }
     QWindow* windowAt(int) const override { return nullptr; }
     AccessibleObject* windowRoot(QWindow*) const override { return nullptr; }

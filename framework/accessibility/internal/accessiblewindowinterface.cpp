@@ -95,7 +95,8 @@ QRect AccessibleWindowInterface::rect() const
     if (!m_window) {
         return {};
     }
-    return QRect(m_window->x(), m_window->y(), m_window->width(), m_window->height());
+    const QPoint topLeft = m_window->mapToGlobal(QPoint(0, 0));
+    return QRect(topLeft, m_window->size());
 }
 
 QAccessibleInterface* AccessibleWindowInterface::parent() const
@@ -104,11 +105,19 @@ QAccessibleInterface* AccessibleWindowInterface::parent() const
     if (!appRoot) {
         return nullptr;
     }
+    if (QObject* container = appRoot->embeddedWindowParent(m_window)) {
+        return QAccessible::queryAccessibleInterface(container);
+    }
     return QAccessible::queryAccessibleInterface(appRoot->asQObject());
 }
 
 int AccessibleWindowInterface::childCount() const
 {
+    auto appRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    if (AccessibleObject* embeddedRoot = appRoot ? appRoot->embeddedWindowRoot(m_window) : nullptr) {
+        return QAccessible::queryAccessibleInterface(embeddedRoot) ? 1 : 0;
+    }
+
     AccessibleObject* root = resolveWindowRoot();
     if (!root) {
         return 0;
@@ -126,6 +135,11 @@ int AccessibleWindowInterface::childCount() const
 
 QAccessibleInterface* AccessibleWindowInterface::child(int index) const
 {
+    auto appRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    if (AccessibleObject* embeddedRoot = appRoot ? appRoot->embeddedWindowRoot(m_window) : nullptr) {
+        return index == 0 ? QAccessible::queryAccessibleInterface(embeddedRoot) : nullptr;
+    }
+
     AccessibleObject* root = resolveWindowRoot();
     if (!root) {
         return nullptr;
@@ -144,6 +158,11 @@ QAccessibleInterface* AccessibleWindowInterface::child(int index) const
 
 int AccessibleWindowInterface::indexOfChild(const QAccessibleInterface* iface) const
 {
+    auto appRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    if (AccessibleObject* embeddedRoot = appRoot ? appRoot->embeddedWindowRoot(m_window) : nullptr) {
+        return (iface && iface == QAccessible::queryAccessibleInterface(embeddedRoot)) ? 0 : -1;
+    }
+
     AccessibleObject* root = resolveWindowRoot();
     if (!root) {
         return -1;
@@ -168,6 +187,18 @@ QAccessibleInterface* AccessibleWindowInterface::childAt(int, int) const
 
 QAccessibleInterface* AccessibleWindowInterface::focusChild() const
 {
+    auto appRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    if (AccessibleObject* embeddedRoot = appRoot ? appRoot->embeddedWindowRoot(m_window) : nullptr) {
+        auto controller = embeddedRoot->controller().lock();
+        if (!controller) {
+            return nullptr;
+        }
+        if (QAccessibleInterface* focused = controller->focusedChild(embeddedRoot->item())) {
+            return focused;
+        }
+        return controller->focusedChildForWindow(m_window);
+    }
+
     AccessibleObject* root = resolveWindowRoot();
     if (!root) {
         return nullptr;
@@ -190,13 +221,17 @@ QAccessible::State AccessibleWindowInterface::state() const
         st.invalid = true;
         return st;
     }
-    st.active = m_window->isActive();
+    st.active = m_window->isActive() || (m_window->parent() && m_window->parent()->isActive());
     st.invisible = !m_window->isVisible();
     return st;
 }
 
 QAccessible::Role AccessibleWindowInterface::role() const
 {
+    auto appRoot = muse::modularity::globalIoc()->resolve<IAccessibleAppRootObject>("accessibility");
+    if (appRoot && appRoot->embeddedWindowRoot(m_window) != nullptr) {
+        return QAccessible::Grouping;
+    }
     return QAccessible::Window;
 }
 

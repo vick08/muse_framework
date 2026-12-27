@@ -26,6 +26,7 @@
 #include <QObject>
 #include <QList>
 #include <QHash>
+#include <QSet>
 #include <QTimer>
 
 #include "global/async/asyncable.h"
@@ -86,6 +87,9 @@ public:
     void reg(IAccessible* item) override;
     void unreg(IAccessible* item) override;
     bool isReg(IAccessible* item) const override;
+
+    void registerEmbeddedWindow(QWindow* window, IAccessible* rootItem, QObject* parentContainer) override;
+    void unregisterEmbeddedWindow(QWindow* window) override;
 
     void announce(const QString& announcement) override;
     QString announcement() const override;
@@ -150,6 +154,7 @@ public:
     QAccessibleInterface* child(const IAccessible* item, int i) const;
     int indexOfChild(const IAccessible* item, const QAccessibleInterface* iface) const;
     QAccessibleInterface* focusedChild(const IAccessible* item) const;
+    QAccessibleInterface* focusedChildForWindow(QWindow* window) const;
 
     IAccessible* pretendFocus() const;
     async::Channel<QAccessibleEvent*> eventSent() const;
@@ -189,6 +194,8 @@ private:
     const Item& findSiblingItem(const Item& parent, const Item& current) const;
 
     QHash<const IAccessible*, Item> m_allItems;
+    QHash<QWindow*, const IAccessible*> m_embeddedWindowRoots;
+    QSet<const IAccessible*> m_embeddedRoots;
 
     QList<IAccessible*> m_children;
     async::Channel<QAccessibleEvent*> m_eventSent;

@@ -26,6 +26,9 @@
 #include "modularity/imoduleinterface.h"
 #include "iaccessible.h"
 
+class QObject;
+class QWindow;
+
 namespace muse::accessibility {
 class IAccessibilityController : MODULE_CONTEXT_INTERFACE
 {
@@ -36,6 +39,18 @@ public:
     virtual void reg(IAccessible* item) = 0;
     virtual void unreg(IAccessible* item) = 0;
     virtual bool isReg(IAccessible* item) const = 0;
+
+    virtual void registerEmbeddedWindow(QWindow* window, IAccessible* rootItem, QObject* parentContainer)
+    {
+        (void)window;
+        (void)rootItem;
+        (void)parentContainer;
+    }
+
+    virtual void unregisterEmbeddedWindow(QWindow* window)
+    {
+        (void)window;
+    }
 
     virtual void announce(const QString& announcement) = 0;
     virtual QString announcement() const = 0;

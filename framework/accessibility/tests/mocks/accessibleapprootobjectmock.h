@@ -33,6 +33,10 @@ public:
     MOCK_METHOD(QObject*, asQObject, (), (override));
     MOCK_METHOD(void, registerWindow, (QWindow*, AccessibleObject*), (override));
     MOCK_METHOD(void, unregisterWindow, (QWindow*), (override));
+    MOCK_METHOD(void, registerEmbeddedWindow, (QWindow*, AccessibleObject*, QObject*), (override));
+    MOCK_METHOD(void, unregisterEmbeddedWindow, (QWindow*), (override));
+    MOCK_METHOD(AccessibleObject*, embeddedWindowRoot, (QWindow*), (const, override));
+    MOCK_METHOD(QObject*, embeddedWindowParent, (QWindow*), (const, override));
     MOCK_METHOD(int, windowCount, (), (const, override));
     MOCK_METHOD(QWindow*, windowAt, (int), (const, override));
     MOCK_METHOD(AccessibleObject*, windowRoot, (QWindow*), (const, override));
